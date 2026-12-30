@@ -1,44 +1,35 @@
-# Additional processes definition in CepGen
-This repository provides a simple skeletton of an implementation of a C++ process example in CepGen.
+# FPMC interface for CepGen
+This repository provides an interface to the [FPMC](https://github.com/fpmc-hep/fpmc) forward physics generator as a [CepGen](https://github.com/cepgen/cepgen) process. It requires CepGen 1.4.0 or later.
 
-As for other CepGen-derived projects, the build system is [CMake](https://cmake.org/), and its "standard recipe".
+Each phase space point probed by CepGen corresponds to one trial of FPMC. CepGen therefore handles the cross section computation, the unweighting, the kinematic cuts, and the output of events, while FPMC provides the physics.
 
-If you are not using a precompiled version of CepGen (i.e. your version of CepGen is [built from sources](https://cepgen.hepforge.org/install)), the `CEPGEN_PATH` environment variable should be set to the base source directory:
-
+## Installation
+1. Build FPMC, following its own instructions (CLHEP, HepMC 2, and GSL are required). Use CMake's default Makefiles: its Fortran sources do not build with Ninja.
+2. Build this library:
 ```bash
 export CEPGEN_PATH=/path/to/cepgen/install
+export FPMC_PATH=/path/to/fpmc   # sources; the libraries are searched for in $FPMC_PATH/build
+cmake -B build
+cmake --build build
 ```
+Use `FPMC_BUILD_PATH` if FPMC was built elsewhere.
 
-> [!NOTE]
-> On LXPLUS, CepGen is part of the LCG standard stack since 2023. The setting up of your own instance is therefore not necessary, as it can be retrieved automatically using e.g. one of the nightly builds for cc9/gcc11:
-> ```bash
-> export CEPGEN_PATH=/cvmfs/sft.cern.ch/lcg/nightlies/dev4/<day>/MCGenerators/cepgen/<version>/<platform>/
-> ```
-
-Then, the usual CMake build recipe can be used:
-
+## Usage
 ```bash
-mkdir build
 cd build
-cmake ..
-make [-j]
+$CEPGEN_PATH/bin/cepgen -a libCepGenFpmc.so -i cards/fpmc_mumu_cfg.py
 ```
+The `processParameters` block accepts:
+- `fpmc`: any FPMC steering parameter, with the (lowercase) name used in its datacards;
+- `datacard`: path to an existing FPMC datacard. The content of `fpmc` takes precedence;
+- `numDimensions`: number of FPMC random numbers used as integration variables (default: 7). The result does not depend on it, but the preparation of the events generation scales as 3^N.
 
-The resulting object is a shared library containing all requirements to define a process in CepGen's runtime environment.
-By default, the library name is set to `CepGenProcessExample`, overridable through the `-DPROCESS_NAME=MyProcessName` addition to the `cmake` command above, or directly in the `CMakeLists.txt` file.
+The centre of mass energy is always the one from the CepGen `inKinematics` block. The `outKinematics` cuts are applied by CepGen on top of the FPMC ones (`ptmin`, `yjmin`, ...). FPMC applies its own in the two-parton frame: keep them looser than the CepGen ones.
 
-Once compiled and linked into a `.so`, or `.dll` shared library, it can be loaded into the CepGen runtime environment and added into the processes collection through the `-a` argument of CepGen's main executable, or using the `cepgen::loadLibrary` statement in custom user-defined executables.
+Processes using tables (e.g. CHIDe) look for them relative to the working directory, as for FPMC itself. FPMC also writes a `lastrun.card` file there.
 
-Two examples of steering cards for the factorised process case described [in the CepGen documentation website](https://cepgen.hepforge.org/processes#factorised-processes) are given, both for collinear partons emission, or for $k_{\rm T}$-factorised fluxes.
-
-In the earlier case, one may e.g. use:
-```bash
-$CEPGEN_PATH/bin/cepgen -a libCepGenProcessExample.so -i cards/dummy_collfactor_cfg.py
-```
-
-> [!NOTE]
-> In case you have trouble running the `cepgen` executable (e.g. `$CEPGEN_PATH/bin/cepgen`) due to a failure to open shared object files, you may enforce the dynamic linking and python search paths to find your `CEPGEN_PATH`, e.g.:
-> ```bash
-> export LD_LIBRARY_PATH=$CEPGEN_PATH/lib64:$LD_LIBRARY_PATH
-> export PYTHONPATH=$CEPGEN_PATH/python:$PYTHONPATH
-> ```
+## Limitations
+- Both protons have to be scattered (exclusive, or double pomeron/photon exchange). Single diffraction is not supported.
+- Events are at parton level. Hadronisation and decays are to be handled by a CepGen event modifier; the colour flow, and the pomeron remnants of inclusive processes are not transmitted.
+- Only one FPMC configuration may be used per run, on a single thread.
+- FPMC embeds HERWIG 6: do not load this library along with the CepGen Herwig 6 add-on.
