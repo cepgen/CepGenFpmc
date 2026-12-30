@@ -1,4 +1,5 @@
 build/
+fpmc/
 install/
 *.so
 *__pycache__

@@ -20,7 +20,7 @@ jobs:
       image: 'laufor/ci-images:cepgen-fedora45'
       options: -v ${{ github.workspace }}:/Example
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
     - name: 'Download CepGen artifact'
       uses: dawidd6/action-download-artifact@v6
       with:
@@ -32,21 +32,16 @@ jobs:
       run: |
         tar xvfz install-environment.tar.gz -C /
     - name: 'FPMC fetch'
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       with:
         repository: fpmc-hep/fpmc
         path: fpmc
-    - name: 'FPMC build'
-      run: |
-        dnf install -y CLHEP-devel HepMC-devel gsl-devel lhapdf-devel gcc-gfortran make
-        cmake -S ${{ env.FPMC_PATH }} -B ${{ env.FPMC_PATH }}/build
-        cmake --build ${{ env.FPMC_PATH }}/build --target Fpmc
     - name: 'Configure the build'
       run: |
         git config --global --add safe.directory '*'
-        cmake -GNinja -S /Example -B /Example/build
+        cmake -G"Unix Makefiles" -S /Example -B /Example/build  # FPMC cannot be built with Ninja
     - name: Build
-      run: cmake --build /Example/build
+      run: cmake --build /Example/build --parallel 4
     - name: Test
       working-directory: /Example/build
       run: |
