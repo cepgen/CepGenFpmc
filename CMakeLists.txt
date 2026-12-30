@@ -15,6 +15,7 @@ find_package(Fpmc REQUIRED)
 
 file(GLOB SOURCES src/*.cpp)
 add_library(CepGenFpmc SHARED ${SOURCES})
+include_directories(${CMAKE_SOURCE_DIR})
 target_link_libraries(CepGenFpmc PRIVATE CepGen::CepGen Fpmc::Fpmc)
 
 include(GNUInstallDirs)
