@@ -157,8 +157,8 @@ private:
     hepevt_.nevhep = 0;
     hwepro();
     if (cepgen::fpmc::RandomStream::get().numCalls() == 0)
-      throw CG_FATAL("FpmcProcess") << "FPMC is not using the CepGen random numbers. Was another HERWIG-dependent "
-                                    << "library loaded before this one?";
+      throw CG_FATAL("FpmcProcess") << "FPMC is not using the CepGen random numbers. This library was not linked "
+                                    << "properly.";
     CG_INFO("FpmcProcess") << cepgen::fpmc::RandomStream::get().numCalls() << " random numbers requested by FPMC for the first point probed, "
                            << num_dimensions_ << " of which are integration variables.";
     CG_INFO("FpmcProcess") << "FPMC initialised for process " << fpmc_params.processId() << " (flux "

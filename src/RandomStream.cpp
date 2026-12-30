@@ -60,7 +60,7 @@ double RandomStream::next() {
   return std::clamp((z >> 11) * 0x1.0p-53, EPSILON, 1. - EPSILON);
 }
 
-// These symbols take precedence over the ones defined in FPMC's version of HERWIG, as this library is loaded first.
+// These symbols take precedence over the ones defined in FPMC's version of HERWIG at the linking stage
 extern "C" {
 double hwrgen_(int*) { return RandomStream::get().next(); }
 double hwrset_(int* seeds) {
