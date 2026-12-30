@@ -8,7 +8,7 @@ on:
 env:
   CEPGEN_PATH: /Package/install
   LD_LIBRARY_PATH: /Package/install/lib64
-  PROCESS_NAME: MyProcessName
+  FPMC_PATH: /Example/fpmc
 
 jobs:
   build:
@@ -31,15 +31,24 @@ jobs:
     - name: 'CepGen uncompress'
       run: |
         tar xvfz install-environment.tar.gz -C /
+    - name: 'FPMC fetch'
+      uses: actions/checkout@v4
+      with:
+        repository: fpmc-hep/fpmc
+        path: fpmc
+    - name: 'FPMC build'
+      run: |
+        dnf install -y CLHEP-devel HepMC-devel gsl-devel lhapdf-devel gcc-gfortran make
+        cmake -S ${{ env.FPMC_PATH }} -B ${{ env.FPMC_PATH }}/build
+        cmake --build ${{ env.FPMC_PATH }}/build --target Fpmc
     - name: 'Configure the build'
       run: |
         git config --global --add safe.directory '*'
-        cmake -GNinja -B /Example/build -DPROCESS_NAME=${{ env.PROCESS_NAME }}
+        cmake -GNinja -S /Example -B /Example/build
     - name: Build
       run: cmake --build /Example/build
     - name: Test
       working-directory: /Example/build
       run: |
-        ${{ env.CEPGEN_PATH }}/bin/cepgen -a lib${{ env.PROCESS_NAME }}.so -i cards/dummy_collfactor_cfg.py
-        ${{ env.CEPGEN_PATH }}/bin/cepgen -a lib${{ env.PROCESS_NAME }}.so -i cards/dummy_ktfactor_cfg.py
-
+        ${{ env.CEPGEN_PATH }}/bin/cepgen -a libCepGenFpmc.so -i cards/fpmc_mumu_cfg.py
+        ${{ env.CEPGEN_PATH }}/bin/cepgen -a libCepGenFpmc.so -i cards/fpmc_ww_cfg.py
