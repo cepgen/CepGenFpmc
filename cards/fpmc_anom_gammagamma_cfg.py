@@ -2,6 +2,7 @@ import Config.Core as cepgen
 from Config.PDG_cfi import PDG
 from Config.generator_cfi import generator as _generator
 from OutputModules.dump_cfi import dump as _dump_output
+from OutputModules.text_cfi import text as _text_output
 
 # Two-photon production of photon pairs through anomalous quartic gauge couplings
 process = cepgen.Module('fpmc',
@@ -31,7 +32,15 @@ process = cepgen.Module('fpmc',
 )
 
 generator = _generator.clone(
-    numEvents = 1000,
+    numEvents = 10000,
 )
 dump = _dump_output.clone(printEvery = generator.numEvents)
-output = cepgen.Sequence(dump)
+text = _text_output.clone(  # ASCII distributions, printed at the end of the run
+    histVariables = {
+        'm(4)': cepgen.Parameters(xrange = (100., 2100.), nbins = 20, log = False),  # diphoton invariant mass, in GeV
+        'pt(7)': cepgen.Parameters(xrange = (0., 1000.), nbins = 20, log = False),  # single photon transverse momentum, in GeV/c
+        'y(4)': cepgen.Parameters(xrange = (-2., 2.), nbins = 20, log = False),  # diphoton rapidity
+        'xi(ob1)': cepgen.Parameters(xrange = (0., 0.15), nbins = 15, log = False),  # positive-z proton momentum loss
+    },
+)
+output = cepgen.Sequence(dump, text)

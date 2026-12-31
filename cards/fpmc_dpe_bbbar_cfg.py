@@ -2,6 +2,7 @@ import Config.Core as cepgen
 from Config.PDG_cfi import PDG
 from Config.generator_cfi import generator as _generator
 from OutputModules.dump_cfi import dump as _dump_output
+from OutputModules.text_cfi import text as _text_output
 
 # Inclusive double pomeron exchange production of b quarks pairs
 process = cepgen.Module('fpmc',
@@ -27,7 +28,15 @@ process = cepgen.Module('fpmc',
 )
 
 generator = _generator.clone(
-    numEvents = 1000,
+    numEvents = 10000,
 )
 dump = _dump_output.clone(printEvery = generator.numEvents)
-output = cepgen.Sequence(dump)
+text = _text_output.clone(  # ASCII distributions, printed at the end of the run
+    histVariables = {
+        'm(4)': cepgen.Parameters(xrange = (0., 500.), nbins = 20, log = True),  # b quark pair invariant mass, in GeV
+        'pt(7)': cepgen.Parameters(xrange = (20., 120.), nbins = 20, log = True),  # single b quark transverse momentum, in GeV/c
+        'y(4)': cepgen.Parameters(xrange = (-5., 5.), nbins = 20, log = False),  # b quark pair rapidity
+        'xi(ob1)': cepgen.Parameters(xrange = (0., 0.1), nbins = 10, log = False),  # positive-z proton momentum loss
+    },
+)
+output = cepgen.Sequence(dump, text)

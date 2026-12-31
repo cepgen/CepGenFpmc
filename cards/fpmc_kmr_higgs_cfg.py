@@ -2,6 +2,7 @@ import Config.Core as cepgen
 from Config.PDG_cfi import PDG
 from Config.generator_cfi import generator as _generator
 from OutputModules.dump_cfi import dump as _dump_output
+from OutputModules.text_cfi import text as _text_output
 
 # Central exclusive production (two-pomeron/gluon exchange) of a Higgs boson
 process = cepgen.Module('fpmc',
@@ -13,7 +14,7 @@ process = cepgen.Module('fpmc',
             iproc = 19999,  # Higgs, all decay channels
             nflux = 16,  # KMR exclusive gluons luminosity
             hmass = 125.,
-            ywwmin = 0.002,
+            ywwmin = 0.,  # only applied to the first proton for this process
             ywwmax = 0.2,
         ),
     ),
@@ -27,7 +28,15 @@ integrator = cepgen.Module('plain',  # no warm-up phase
     numFunctionCalls = 10000,
 )
 generator = _generator.clone(
-    numEvents = 100,
+    numEvents = 5000,
 )
 dump = _dump_output.clone(printEvery = generator.numEvents)
-output = cepgen.Sequence(dump)
+text = _text_output.clone(  # ASCII distributions, printed at the end of the run
+    histVariables = {
+        'y(4)': cepgen.Parameters(xrange = (-5., 5.), nbins = 20, log = False),  # Higgs boson rapidity
+        'pt(4)': cepgen.Parameters(xrange = (0., 3.), nbins = 20, log = False),  # Higgs boson transverse momentum, in GeV/c
+        'xi(ob1)': cepgen.Parameters(xrange = (0., 0.2), nbins = 20, log = False),  # positive-z proton momentum loss
+        'pt(ob1)': cepgen.Parameters(xrange = (0., 2.), nbins = 20, log = False),  # scattered proton transverse momentum, in GeV/c
+    },
+)
+output = cepgen.Sequence(dump, text)

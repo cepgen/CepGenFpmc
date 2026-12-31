@@ -2,6 +2,7 @@ import Config.Core as cepgen
 from Config.PDG_cfi import PDG
 from Config.generator_cfi import generator as _generator
 from OutputModules.dump_cfi import dump as _dump_output
+from OutputModules.text_cfi import text as _text_output
 
 process = cepgen.Module('fpmc',
     processParameters = cepgen.Parameters(
@@ -29,4 +30,12 @@ generator = _generator.clone(
     numEvents = 10000,
 )
 dump = _dump_output.clone(printEvery = generator.printEvery)
-output = cepgen.Sequence(dump)
+text = _text_output.clone(  # ASCII distributions, printed at the end of the run
+    histVariables = {
+        'm(4)': cepgen.Parameters(xrange = (150., 1650.), nbins = 20, log = True),  # W pair invariant mass, in GeV
+        'pt(7)': cepgen.Parameters(xrange = (0., 400.), nbins = 20, log = True),  # single W transverse momentum, in GeV/c
+        'y(4)': cepgen.Parameters(xrange = (-5., 5.), nbins = 20, log = False),  # W pair rapidity
+        'xi(ob1)': cepgen.Parameters(xrange = (0., 0.5), nbins = 25, log = True),  # positive-z proton momentum loss
+    },
+)
+output = cepgen.Sequence(dump, text)

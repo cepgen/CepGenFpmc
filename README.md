@@ -30,6 +30,8 @@ The following cards are provided, and run in the continuous integration:
 
 The couplings and cuts set in these cards are examples, not recommended values.
 
+Each card prints a few ASCII distributions at the end of the run, through the CepGen `text` output module. They may be edited in its `histVariables` block, where particles are referred to by their index in the event content (e.g. 4 for the central system, 7 and 8 for its particles), or their role (e.g. `ob1` for the positive-z scattered proton).
+
 The `processParameters` block accepts:
 - `fpmc`: any FPMC steering parameter, with the (lowercase) name used in its datacards;
 - `datacard`: path to an existing FPMC datacard. The content of `fpmc` takes precedence;

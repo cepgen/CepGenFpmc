@@ -9,6 +9,7 @@ env:
   CEPGEN_PATH: /Package/install
   LD_LIBRARY_PATH: /Package/install/lib64
   FPMC_PATH: /Example/fpmc
+  GFORTRAN_UNBUFFERED_PRECONNECTED: 1  # keep the FPMC and CepGen printouts in order
 
 jobs:
   build:
@@ -46,11 +47,15 @@ jobs:
       working-directory: /Example/build
       run: |
         for card in cards/fpmc_*_cfg.py; do
-          echo "::group::${card}"
           ${{ env.CEPGEN_PATH }}/bin/cepgen -a libCepGenFpmc.so -i ${card} > output.log 2>&1 || { cat output.log; exit 1; }
-          cat output.log
+          echo "::group::${card}: full log"
+          sed '/^plot of/,$d' output.log
+          echo "::endgroup::"
+          echo "::group::${card}: distributions"
+          sed -n '/^plot of/,$p' output.log
           echo "::endgroup::"
           # FPMC may stop with a successful return code: ensure the run was completed
           grep "Total cross section" output.log
           grep "events generated in" output.log
+          grep "^plot of" output.log > /dev/null
         done
