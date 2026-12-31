@@ -24,6 +24,9 @@ if(NOT CMAKE_GENERATOR MATCHES "Makefiles")
 endif()
 list(APPEND CMAKE_PREFIX_PATH $ENV{CLHEP_DIR} $ENV{HEPMC_DIR})  # hints for the FPMC dependencies
 add_subdirectory(${FPMC_PATH} fpmc EXCLUDE_FROM_ALL)
+foreach(_mod sqme_aaaa sqme_aaww sqme_aazz)  # inline functions used by other files are lost if optimised
+  target_compile_options(${_mod} PRIVATE -O0)
+endforeach()
 
 #----- build the process library
 
@@ -53,6 +56,9 @@ if(UNIX AND NOT APPLE)
   # - all Fortran/C symbols are kept local
   target_link_options(CepGenFpmc PRIVATE -Wl,--allow-multiple-definition
     -Wl,--version-script=${CMAKE_SOURCE_DIR}/cmake/fpmc_symbols.map)
+  if(LHAPDF_LIB)
+    target_link_options(CepGenFpmc PRIVATE -Wl,-z,defs)  # spot any missing symbol at the linking stage
+  endif()
   set_target_properties(CepGenFpmc PROPERTIES LINK_DEPENDS ${CMAKE_SOURCE_DIR}/cmake/fpmc_symbols.map)
 endif()
 
@@ -63,3 +69,9 @@ file(GLOB_RECURSE input_cards RELATIVE ${PROJECT_SOURCE_DIR} cards/*)
 foreach(_files ${input_cards})
   configure_file(${_files} ${_files} COPYONLY)
 endforeach()
+
+# tables required by some FPMC processes, searched for relatively to the working directory
+file(COPY ${FPMC_PATH}/Fpmc/External/CHIDe/Data/ DESTINATION ${PROJECT_BINARY_DIR}/External/CHIDe/Data)
+file(COPY ${FPMC_PATH}/Fpmc/External/kmrlumi2/mrst2002nlo.dat DESTINATION ${PROJECT_BINARY_DIR}/External/kmrlumi2)
+file(COPY ${FPMC_PATH}/Fpmc/External/excl_aaaa/MG_standalone_eft_ttbar/Cards
+  DESTINATION ${PROJECT_BINARY_DIR}/External/excl_aaaa/MG_standalone_eft_ttbar)
