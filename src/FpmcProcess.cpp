@@ -44,6 +44,14 @@ extern struct {
 } hwdbug_;  ///< HERWIG's check that an event was properly finalised
 }
 
+extern "C" {
+/// Kinematics of the exclusive pomeron exchange processes, not steered by the FPMC C++ interface
+extern struct {
+  double kinematics[21];
+  double xi1min, xi1max, xi2min, xi2max, gapmin, gapmax;
+} chide_;
+}
+
 using namespace cepgen;
 using namespace std::string_literals;
 
@@ -100,10 +108,11 @@ private:
     hwdbug_.called = 1;
     hwuine();
     cepgen::fpmc::RandomStream::get().start(coordinates_);
+    hwevnt_.WGTSUM = 0.;  // sum of weights for all trials performed in the next call: only one is expected
     hwepro();
-    if (hwevnt_.IERROR != 0 || std::fabs(hwevnt_.EVWGT - weight_) > 1.e-6 * std::fabs(weight_))
+    if (hwevnt_.IERROR != 0 || std::fabs(hwevnt_.WGTSUM - weight_) > 1.e-6 * std::fabs(weight_))
       throw CG_FATAL("FpmcProcess") << "Failed to replay the FPMC trial (error code: " << hwevnt_.IERROR
-                                    << ", weights: " << weight_ << " -> " << hwevnt_.EVWGT << ").";
+                                    << ", weights: " << weight_ << " -> " << hwevnt_.WGTSUM << ").";
     hwufne();
     int init = 0;
     hwfxer(&init);  // restore the correct intermediate states
@@ -122,22 +131,27 @@ private:
       fpmc_params = ::fpmc::FpmcParameters::parseCard(datacard.data());
     }
     const auto user_params = steer<ParametersList>("fpmc");
-    const auto known_params = ::fpmc::FpmcParameters().map();
+    auto known_params = ::fpmc::FpmcParameters().map();
+    for (const auto& [name, fpmc_name] : aliases())
+      known_params[fpmc_name];
     for (const auto& key : user_params.keys()) {
+      const auto alias = aliases().find(key);
+      const auto& fpmc_key = alias != aliases().end() ? alias->second : key;
       if (known_params.count(key) == 0)
         throw CG_FATAL("FpmcProcess") << "Unknown FPMC parameter: '" << key << "' (names are lowercase).";
       if (user_params.has<int>(key))
-        fpmc_params.add(key, std::to_string(user_params.get<int>(key)));
+        fpmc_params.add(fpmc_key, std::to_string(user_params.get<int>(key)));
       else if (user_params.has<double>(key))
-        fpmc_params.add(key, toString(user_params.get<double>(key)));
+        fpmc_params.add(fpmc_key, toString(user_params.get<double>(key)));
       else if (user_params.has<std::string>(key))
-        fpmc_params.add(key, user_params.get<std::string>(key));
+        fpmc_params.add(fpmc_key, user_params.get<std::string>(key));
       else
         throw CG_FATAL("FpmcProcess") << "Unsupported type for FPMC parameter '" << key << "'.";
     }
     fpmc_params.add("ecms", toString(kinematics().incomingBeams().sqrtS()));
     fpmc_params.add("hadr", "N"s);
     fpmc_params.validate();
+    completeParameters(fpmc_params);
 
     // FPMC is only initialised once, as all its parameters are stored in common blocks
     static std::map<std::string, std::string> initialised_params;
@@ -150,6 +164,10 @@ private:
       CG_WARNING("FpmcProcess") << "Inclusive process requested: the pomeron/reggeon remnants are not part of the "
                                 << "CepGen event content.";
     ::fpmc::Fpmc generator(fpmc_params);
+    chide_.xi1min = fpmc_params.getFloat("xi1min");
+    chide_.xi1max = fpmc_params.getFloat("xi1max");
+    chide_.xi2min = fpmc_params.getFloat("xi2min");
+    chide_.xi2max = fpmc_params.getFloat("xi2max");
     generator.initialise();
 
     // probe one point, to ensure FPMC is using our random numbers (this also triggers its first-call initialisations)
@@ -168,6 +186,29 @@ private:
     hwevnt_.NOWGT = 0;     // weighted events: unweighting is performed by CepGen
     hwevnt_.MAXPR = 0;     // no event printout
     hwpram_.EFFMIN = 0.;   // never stop on low efficiencies
+  }
+
+  /// Parameters documented in FPMC, but searched for under another name by its C++ interface
+  static const std::map<std::string, std::string>& aliases() {
+    static const std::map<std::string, std::string> names{
+        {"dlambda", "lambda"}, {"kmr2_delta", "kmr2delta"}, {"chide_iglu", "chideiglu"}, {"bmin", "ubmin"}};
+    return names;
+  }
+  /// Restore the parameters lost by the FPMC C++ interface, following the behaviour of its Fortran executable
+  static void completeParameters(::fpmc::FpmcParameters& params) {
+    for (const auto& [name, fpmc_name] : aliases())
+      if (!params.has(fpmc_name))
+        params.add(fpmc_name, params.getString(name));
+    // unless specified, the momentum loss ranges of exclusive processes are the ones of the fluxes
+    const auto default_params = ::fpmc::FpmcParameters();
+    for (const auto& beam : {"xi1"s, "xi2"s})
+      for (const auto& bound : {"min"s, "max"s})
+        if (params.getFloat(beam + bound) == default_params.getFloat(beam + bound))
+          params.add(beam + bound, params.getString("yww" + bound));
+    // paths are to be padded with spaces to be handled as Fortran strings
+    auto chide_path = params.getString("chidepath");
+    chide_path.resize(sizeof(chideenv_.CHIDe_PATH), ' ');
+    params.add("chidepath", chide_path);
   }
 
   /// Fill the CepGen event from the HEPEVT block
