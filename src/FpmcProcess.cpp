@@ -24,6 +24,7 @@
 #include <CepGen/Process/Process.h>
 #include <Fpmc/Fpmc.h>
 
+#include <array>
 #include <cmath>
 #include <fstream>
 #include <map>
@@ -148,10 +149,33 @@ private:
       else
         throw CG_FATAL("FpmcProcess") << "Unsupported type for FPMC parameter '" << key << "'.";
     }
+    if (steer<ParametersList>("survivalFactor").hasName()) {  // CepGen modelling: switch off the FPMC one
+      if (user_params.has<int>("isoftm") && user_params.get<int>("isoftm") != 0)
+        throw CG_FATAL("FpmcProcess") << "Both the CepGen ('survivalFactor') and FPMC ('isoftm') gap survival factors "
+                                      << "are requested. Please choose one.";
+      fpmc_params.add("isoftm", "0"s);
+      if (const auto flux = static_cast<int>(fpmc_params.intermediateFlux());
+          (flux == 16 || flux == 18) && fpmc_params.getFloat("chides2") != 1.)
+        CG_WARNING("FpmcProcess") << "A gap survival factor is already part of the FPMC exclusive luminosity (flux "
+                                  << flux << "). Use 'chides2 = 1.' to only account for the CepGen one.";
+    }
     fpmc_params.add("ecms", toString(kinematics().incomingBeams().sqrtS()));
     fpmc_params.add("hadr", "N"s);
     fpmc_params.validate();
     completeParameters(fpmc_params);
+
+    // single diffraction: one of the two protons ("P" in FPMC, instead of "E+") does not radiate, and is broken up
+    dissociated_ = dissociatedBeams(fpmc_params);
+    if (dissociated_[0] && dissociated_[1])
+      throw CG_FATAL("FpmcProcess") << "At least one of the two protons has to be scattered.";
+    if (dissociated_[0] || dissociated_[1]) {
+      if (const auto flux = static_cast<int>(fpmc_params.intermediateFlux()); flux != 9 && flux != 10)
+        throw CG_FATAL("FpmcProcess") << "Single diffraction is only supported for pomeron (nflux=9), and reggeon "
+                                      << "(nflux=10) fluxes.";
+      if (fpmc_params.getInt("isoftm") != 0)
+        CG_WARNING("FpmcProcess") << "FPMC only applies its gap survival factor if the negative-z proton is scattered. "
+                                  << "For single diffraction, use the CepGen 'survivalFactor' modelling instead.";
+    }
 
     // FPMC is only initialised once, as all its parameters are stored in common blocks
     static std::map<std::string, std::string> initialised_params;
@@ -211,6 +235,18 @@ private:
     params.add("chidepath", chide_path);
   }
 
+  /// Which of the two incoming protons are not radiating a pomeron/photon?
+  static std::array<bool, 2> dissociatedBeams(const ::fpmc::FpmcParameters& params) {
+    std::array<bool, 2> dissociated{false, false};
+    for (size_t i = 0; i < 2; ++i)
+      if (const auto beam = params.getString("part" + std::to_string(i + 1)); beam == "P")
+        dissociated[i] = true;
+      else if (beam != "E+" && beam != "E-")
+        throw CG_FATAL("FpmcProcess") << "Unsupported FPMC beam: '" << beam << "'. Only 'E+'/'E-' (scattered proton), "
+                                      << "and 'P' (broken up proton) are handled.";
+    return dissociated;
+  }
+
   /// Fill the CepGen event from the HEPEVT block
   void convertEvent() {
     const auto momentum = [](int i) {
@@ -233,13 +269,16 @@ private:
         else if (status == 3)
           partons[mother - 1] = i;
       }
+      if ((status == 111 && dissociated_[0]) || (status == 112 && dissociated_[1]))
+        partons[status - 111] = i;  // parton directly extracted from the proton
       if (status == 110)  // hard subprocess centre of mass
         hard_system = i;
       else if (status > 112 && status < 120)
         central.emplace_back(i);
     }
-    if (outgoing_beams[0] < 0 || outgoing_beams[1] < 0 || partons[0] < 0 || partons[1] < 0 || hard_system < 0)
-      throw CG_FATAL("FpmcProcess") << "Only processes with two outgoing protons are supported.";
+    for (size_t i = 0; i < 2; ++i)
+      if (partons[i] < 0 || (outgoing_beams[i] < 0 && !dissociated_[i]) || hard_system < 0)
+        throw CG_FATAL("FpmcProcess") << "Unsupported FPMC event content.";
     if (central.empty())  // 2-to-1 process: the hard system is the particle produced
       central.emplace_back(hard_system);
 
@@ -247,8 +286,15 @@ private:
     set_particle(Particle::Role::IncomingBeam2, 1);
     set_particle(Particle::Role::Parton1, partons[0]);
     set_particle(Particle::Role::Parton2, partons[1]);
-    set_particle(Particle::Role::OutgoingBeam1, outgoing_beams[0]);
-    set_particle(Particle::Role::OutgoingBeam2, outgoing_beams[1]);
+    for (size_t i = 0; i < 2; ++i) {
+      const auto role = i == 0 ? Particle::Role::OutgoingBeam1 : Particle::Role::OutgoingBeam2;
+      if (dissociated_[i]) {  // proton remnant, not part of the FPMC record at parton level
+        auto& remnant = event().oneWithRole(role);
+        remnant.setMomentum(momentum(i) - momentum(partons[i]), true);
+        remnant.setStatus(Particle::Status::Unfragmented);
+      } else
+        set_particle(role, outgoing_beams[i]);
+    }
     auto& intermediate = event().oneWithRole(Particle::Role::Intermediate);
     for (const auto& i : central) {
       auto particle = Particle(Particle::Role::CentralSystem, 0, Particle::Status::FinalState);
@@ -267,6 +313,7 @@ private:
 
   const size_t num_dimensions_;
   std::vector<double> coordinates_;  ///< Random numbers fed to FPMC
+  std::array<bool, 2> dissociated_{false, false};  ///< Protons broken up (single diffraction)
   double weight_{0.};                ///< Last weight computed, in nb
 };
 

@@ -25,6 +25,7 @@ The following cards are provided, and run in the continuous integration:
 |---|---|
 | `fpmc_mumu`, `fpmc_ww` | Standard model &gamma;&gamma; &rarr; &mu;&mu;, WW |
 | `fpmc_dpe_jets`, `fpmc_dpe_bbbar`, `fpmc_dpe_gammagamma`, `fpmc_dpe_mumu` | Inclusive double pomeron exchange |
+| `fpmc_sd_jets`, `fpmc_sd_w` | Single diffraction (scattered proton on the positive-z side) |
 | `fpmc_kmr_higgs`, `fpmc_kmr_jets` | Central exclusive production (KMR model) |
 | `fpmc_anom_ww`, `fpmc_anom_zz`, `fpmc_anom_gammagamma`, `fpmc_anom_zgamma`, `fpmc_anom_ttbar` | Anomalous &gamma;&gamma; couplings |
 
@@ -43,8 +44,19 @@ Processes using tables look for them relative to the working directory. They are
 
 FPMC's C++ interface ignores some of its documented parameters (`dlambda`, `kmr2_delta`, `chide_iglu`, `bmin`, and the `xi1`/`xi2` ranges). They are restored by this library, as in the FPMC Fortran executable.
 
+### Gap survival factor
+Any of the CepGen survival factor models (constant, functional, grids, ...) may be used, e.g.
+```python
+processParameters = cepgen.Parameters(
+    survivalFactor = cepgen.Module('constant', value = 0.03),
+    fpmc = cepgen.Parameters(...),
+)
+```
+The FPMC factor (`isoftm`, enabled by default in FPMC) is then switched off. For exclusive pomeron exchange (`nflux = 16`), a factor is also part of the FPMC luminosity: set `chides2 = 1.` in the `fpmc` block to remove it.
+
 ## Limitations
-- Both protons have to be scattered (exclusive, or double pomeron/photon exchange). Single diffraction is not supported.
+- At least one proton has to be scattered. For single diffraction, the side of the broken up proton is set through `part1`/`part2` (`'E+'`: scattered, `'P'`: broken up), and only pomeron and reggeon fluxes are supported. The remnant of this proton is given by momentum balance: its invariant mass is not meaningful.
+- For single diffraction, FPMC only applies its own gap survival factor (`isoftm`) if the negative-z proton is scattered: use `survivalFactor` instead.
 - Events are at parton level. Hadronisation and decays are to be handled by a CepGen event modifier; the colour flow, and the pomeron remnants of inclusive processes are not transmitted.
 - Only one FPMC configuration may be used per run, on a single thread.
 - FPMC embeds its own version of HERWIG 6. Its symbols are kept private to this library, which can be loaded along with the CepGen Herwig 6 add-on (only tested on Linux).
