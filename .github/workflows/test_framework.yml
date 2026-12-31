@@ -45,5 +45,12 @@ jobs:
     - name: Test
       working-directory: /Example/build
       run: |
-        ${{ env.CEPGEN_PATH }}/bin/cepgen -a libCepGenFpmc.so -i cards/fpmc_mumu_cfg.py
-        ${{ env.CEPGEN_PATH }}/bin/cepgen -a libCepGenFpmc.so -i cards/fpmc_ww_cfg.py
+        for card in cards/fpmc_*_cfg.py; do
+          echo "::group::${card}"
+          ${{ env.CEPGEN_PATH }}/bin/cepgen -a libCepGenFpmc.so -i ${card} > output.log 2>&1 || { cat output.log; exit 1; }
+          cat output.log
+          echo "::endgroup::"
+          # FPMC may stop with a successful return code: ensure the run was completed
+          grep "Total cross section" output.log
+          grep "events generated in" output.log
+        done
